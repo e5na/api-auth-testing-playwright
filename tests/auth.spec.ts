@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { Login } from '../dto/login-dto'
+import { createOrder, deleteOrder, fetchJwt } from './helpers/api-helper'
+import { StatusCodes } from 'http-status-codes'
 
 let loginDto: Login
 const incorrectLogin = new Login('test', 'test')
-const baseUrl = 'https://backend.tallinn-learning.ee'
-const loginEndpoint = '/login/student'
-const ordersEndpoint = '/orders'
+export const baseUrl = 'https://backend.tallinn-learning.ee'
+export const loginEndpoint = '/login/student'
+export const ordersEndpoint = '/orders'
 
 test.describe.serial('Authorization flow', () => {
   test.beforeAll(() => {
@@ -13,18 +15,21 @@ test.describe.serial('Authorization flow', () => {
   })
 
   test('should login and receive authorization token', async ({ request }) => {
-    const response = await request.post(baseUrl + loginEndpoint, {
-      headers: {
-        'Content-Type': 'application/json',
-        accept: 'application/json',
-      },
-      data: loginDto,
-    })
+    const token = await fetchJwt(request, loginDto)
+    expect(token).toBeDefined()
+  })
 
-    expect(response.status()).toBe(200)
-    const token = await response.text()
-    console.log('Received token:', token)
-    expect(token).toBeTruthy()
+  test('should create order', async ({ request }) => {
+    const token = await fetchJwt(request, loginDto)
+    const orderId = await createOrder(request, token)
+    expect(orderId).toBeDefined()
+  })
+
+  test('should delete order', async ({ request }) => {
+    const token = await fetchJwt(request, loginDto)
+    const orderId = await createOrder(request, token)
+    const successfulDeleteStatus = await deleteOrder(request, orderId, token)
+    expect(successfulDeleteStatus).toBe(StatusCodes.OK)
   })
 
   test('should fail to receive authorization token', async ({ request }) => {
@@ -43,18 +48,7 @@ test.describe.serial('Authorization flow', () => {
   })
 
   test('should get orders with authorization token', async ({ request }) => {
-    const loginResponse = await request.post(baseUrl + loginEndpoint, {
-      headers: {
-        'Content-Type': 'application/json',
-        accept: 'application/json',
-      },
-      data: loginDto,
-    })
-
-    expect(loginResponse.status()).toBe(200)
-    const token = await loginResponse.text()
-    expect(token).toBeTruthy()
-
+    const token = await fetchJwt(request, loginDto)
     const response = await request.get(baseUrl + ordersEndpoint, {
       headers: {
         accept: '*/*',
@@ -62,7 +56,7 @@ test.describe.serial('Authorization flow', () => {
       },
     })
 
-    expect(response.status()).toBe(200)
+    expect(response.status()).toBe(StatusCodes.OK)
     const orders = await response.json()
     console.log('Orders:', JSON.stringify(orders, null, 2))
     expect(orders).toBeTruthy()
@@ -75,6 +69,6 @@ test.describe.serial('Authorization flow', () => {
       },
     })
 
-    expect(response.status()).toBe(401)
+    expect(response.status()).toBe(StatusCodes.UNAUTHORIZED)
   })
 })
